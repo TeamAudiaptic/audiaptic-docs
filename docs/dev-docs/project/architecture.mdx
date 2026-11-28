@@ -72,6 +72,10 @@ This separates network delivery from effect execution, which is the basis for sy
 - A **`relativeTimestamp`** is an offset in milliseconds from the `epochTimestamp` of the most recent [`start` event](../events/start). The `start` event anchors the performance timeline, so a pre-authored sequence can be expressed as offsets instead of being converted to epoch time in Max. The anchor is fixed when Max sends the `start`, not when a device receives it.
 - If an event carries both and the epoch time is in the future, the `epochTimestamp` takes precedence.
 
+### When the server clock can't be trusted
+
+A device never falls back to its own clock for timed events. If it can't sync with the DAVHI server's clock, or its last sync may no longer be valid, it holds timed events and runs them once a sync succeeds, skips timed events that come due in the meantime, and shows an error on screen. Untimed events still run as they arrive. See [Time Synchronization](../../spikes/time-sync#when-the-server-clock-cant-be-trusted) for the rules.
+
 ### Start events
 
 - **Max sends `start` with the events that depend on it**, usually first in a list. The server relays every `start` like any other event, and the client stores its `epochTimestamp` as the anchor for relative events.

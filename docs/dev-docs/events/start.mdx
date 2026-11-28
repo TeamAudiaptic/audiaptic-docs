@@ -21,7 +21,7 @@ A `start` event marks when a performance's timeline begins. Every event with a [
 
 The `start` event's `epochTimestamp` is the anchor for relative events. It is fixed when Max sends the `start`, so every device uses the same anchor, whenever it receives the `start` or the relative events.
 
-- **Always include an `epochTimestamp`.** A `start` without one is executed when each device processes it, which differs from device to device, so its timeline is not synchronized. The Max connection patch sets a `start`'s `epochTimestamp` to the current server time plus its universal delay, unless the patch supplies one.
+- **`epochTimestamp` is required.** A `start` without a positive `epochTimestamp` is invalid: devices reject it, and it never anchors a timeline. Anchoring at whenever each device processed it would differ from device to device. The Max connection patch sets a `start`'s `epochTimestamp` to the current server time plus its universal delay, unless the patch supplies one.
 - **A `start` can't be relative to itself.** Its own `relativeTimestamp` is ignored.
 - **A past `epochTimestamp` still anchors the timeline.** A device that receives the `start` late lines up with every other device, and relative events that are already over are skipped.
 

@@ -40,7 +40,7 @@ Every event has the following top-level shape:
 | `sequence` | integer | Yes | A monotonically increasing sequence number assigned by Max. It gives clients a deterministic order when two events affect the same output at the same time. |
 | `type` | string | Yes | One of the [supported event types](./event-types). |
 | `sentTimestamp` | integer | No | Unix epoch time in milliseconds, on the DAVHI server's clock, at which the event was sent by Max. |
-| `epochTimestamp` | integer | No | Unix epoch time in milliseconds, on the DAVHI server's clock, at which the client should execute the event. |
+| `epochTimestamp` | integer | No (required for [`start`](./start)) | Unix epoch time in milliseconds, on the DAVHI server's clock, at which the client should execute the event. |
 | `relativeTimestamp` | integer | No | Time in milliseconds after the most recent [Start Event](./start)'s `epochTimestamp` at which the client should execute the event. |
 | `payload` | object | Yes | Properties specific to `type`. |
 

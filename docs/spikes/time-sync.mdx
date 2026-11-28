@@ -8,7 +8,7 @@ description: Plan for synchronizing Max, the DAVHI server, and the mobile client
 
 :::info[Status: draft]
 
-This spike proposes how Max, the DAVHI server, and the audience clients agree on time. It ends with three implementation stories. The server endpoint (Story 1) and Max sync (Story 3) are implemented; the mobile client (Story 2) is not. The decisions marked **Proposed** need team review.
+This spike proposes how Max, the DAVHI server, and the audience clients agree on time. It ends with three implementation stories. The server endpoint (Story 1), the mobile client (Story 2), and Max sync (Story 3) are implemented. The decisions marked **Proposed** need team review.
 
 :::
 
@@ -227,6 +227,12 @@ export class APITime {
 
 ### Algorithm
 
+:::note[Implemented]
+
+This story is implemented in `audiaptic-client/src/lib/`: the algorithm in `timeSync.ts`, a port of the Max module, and the app's wiring in `clientTimeSync.ts` and `hooks/useEventProcessor.ts`.
+
+:::
+
 One **burst**:
 
 1. Send sequential `GET /api/time` requests, each starting after the previous one returns.
@@ -239,13 +245,38 @@ The stopping rule compares round trips with each other rather than with a fixed 
 
 Store `{ offset, error, syncedAt }`. Replace every use of `Date.now()` that compares against event time with a single `serverNow()` helper. That helper becomes the only clock the event processor uses. It returns `performance.now() + offset`.
 
-**Accepting a new offset:** a burst made under poor network conditions shouldn't replace a good offset. Accept the new result if its error is no worse than twice the current error, or if the current offset is more than 5 minutes old. Otherwise keep the current offset and retry in 10 s. A burst triggered by the clock check below is always accepted, because the current offset may no longer be valid.
+**Accepting a new offset:** a burst made under poor network conditions shouldn't replace a good offset. Accept the new result if its error is no worse than twice the current error, or if the current offset is more than 5 minutes old. Otherwise keep the current offset and retry in 10 s.
 
-**Reference implementation:** `audiaptic-max/src/connection/timeSync.js` implements this algorithm with no dependencies, and `timeSync.vectors.json` beside it lists inputs and expected results. The two code bases don't share a package, so port the module and check the port against the same vectors.
+**Forced bursts:** when the current offset may no longer be valid, the burst is **forced**: its result is accepted whatever its error. A forced burst runs when the clock check below fires, when the app returns to the foreground, and when the socket reconnects. A burst that is already running when one is forced is abandoned rather than reused, because its samples may have been taken before the device slept. An abandoned burst sends no more requests, doesn't change the offset, and doesn't report a result. If a forced burst fails, the next burst is still forced.
 
-**Pending timers:** events are scheduled with `setTimeout(time - now)`. If an accepted offset moves by more than 5 ms, recompute the delays of pending timers. Smaller changes can wait for the next event.
+**Stopping:** leaving a performance stops syncing, abandons any running burst, and **forgets the offset**. The offset can't be trusted later, because the device may sleep in the meantime and the monotonic clock pauses while it does. Re-joining therefore starts like a first join: events are held until a fresh burst completes. A performance can't run without the server, so there's no reason to keep an old offset as a fallback.
 
-**Before the first sync:** keep events in the existing queue rather than scheduling them on the unsynced clock. Run the first burst as soon as the app knows which server it's using, ideally while the user is joining, so it's normally finished before the socket connects.
+**Reference implementation:** `audiaptic-max/src/connection/timeSync.js` implements this algorithm with no dependencies, and `timeSync.vectors.json` beside it lists inputs and expected results. The two code bases don't share a package, so the client keeps a port (`timeSync.ts`), a copy of the vectors, and the same tests (`timeSync.test.mjs`, run with `npm test`). Change the two modules together.
+
+**Pending timers:** events are scheduled with `setTimeout(time - now)`. Each burst reports `shiftMs`: how far `serverNow()` jumped when it replaced the offset (0 if it didn't). If that's more than 5 ms, recompute the delays of pending timers. Smaller changes can wait for the next event.
+
+**Before the first sync:** hold timed events rather than scheduling them on the unsynced clock (see below). Run the first burst as soon as the app knows which server it's using, ideally while the user is joining, so it's normally finished before the socket connects.
+
+### When the server clock can't be trusted
+
+The client never falls back to the phone's clock. A performance can't run without the server, so a device that can't sync fails loudly instead of playing timed effects at the wrong time.
+
+**Trusted clock.** The server clock is trusted when all three hold:
+
+- There's an offset: a burst has been accepted since joining.
+- No forced burst is pending. One is pending from when it's requested (clock check, foreground, reconnect) until a burst is accepted, including while it keeps failing.
+- The offset is no more than 5 minutes old, about 15 ms of drift at the worst rate. This only matters if every burst fails for that long.
+
+**Timed events** are `start` and any event with an `epochTimestamp` or `relativeTimestamp`. While the clock isn't trusted:
+
+- **Received:** held. Once the clock is trusted again, they're processed as if they had just arrived: one still in the future plays on time, one that has started but not finished plays for its remaining time, like any late arrival, and one that's already over is skipped. A held `start` always anchors the timeline at its original `epochTimestamp`, so relative events line up with every other device.
+- **Already scheduled and come due:** skipped.
+
+Untimed events run as they arrive, whether or not the clock is trusted.
+
+**Late timers.** A timed event is also skipped if its timer fires more than **75 ms** after the event was due. React Native's timers aren't reliable across sleep: on iOS they target wall-clock time but are paused while the app is in the background, and on Android they count monotonic time, which stops in deep sleep. An event that comes due while the phone is asleep would otherwise play late on wake. This is about the timer, not the event: an event that arrives late is due when it arrives and still plays for its remaining time. A `start` is never skipped as late. After a successful sync that moves the offset by more than 5 ms, pending timers are recomputed against the server clock, so events still in the future stay on time.
+
+**On screen.** While the clock isn't trusted, the joined view shows a banner: "Syncing with the DAVHI server…" until a burst fails, then "Can't sync with the DAVHI server. Timed effects are paused. Retrying…". It clears when a burst succeeds. Failed bursts retry every 10 s. A device that reaches the performance's socket but not the time endpoint still joins, and shows the error.
 
 ### Proposed: how often the offset is calculated
 
@@ -275,6 +306,7 @@ The clock check is local, with no network traffic. It catches the one change per
 ### Acceptance criteria
 
 - The event processor reads time only through `serverNow()`.
+- If the time endpoint is unreachable, timed events don't play, untimed events do, and the joined view shows an error until a sync succeeds.
 - The debug view (`EventDebugView`) shows the current offset, error, and time since the last sync.
 - Timed events received before the first sync are scheduled correctly once it completes.
 - Manually changing the phone's clock during a session triggers a re-sync within about 5 s, and events still run on time.
@@ -301,7 +333,7 @@ The offset is applied only to these Unix-epoch values. `relativeTimestamp`, dura
 
 A supplied `epochTimestamp` is converted with the offset at the moment it's sent. If the OS steps the laptop's clock between the patch computing the time and the connection patch sending it, that one event is off by the size of the step.
 
-The patch reports `sync <state> <offsetMs> <errorMs> <ageMs>` on its outlet after every burst, so performers can see whether they're synced. If Max has never synced, timed events still send on the laptop's clock, and the patch posts a warning to the Max console.
+The patch reports `sync <state> <offsetMs> <errorMs> <ageMs>` on its outlet after every burst, so performers can see whether they're synced. When the socket closes, Max stops syncing and forgets the offset, as the client does when leaving a performance, and reports `sync unsynced`; reconnecting runs a fresh burst. If Max has never synced, timed events still send on the laptop's clock, and the patch posts a warning to the Max console.
 
 ### Proposed: how often the offset is calculated
 
