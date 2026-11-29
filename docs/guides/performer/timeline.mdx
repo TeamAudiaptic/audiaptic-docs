@@ -1,0 +1,105 @@
+---
+sidebar_position: 2
+---
+
+# Timeline
+
+The timeline patch places DAHVI events against an audio file, such as the backing track of a piece. When you send the timeline, the whole sequence goes to the audience's phones at once, and each phone plays every event at its moment in the track.
+
+Set up the connection patch first: see [Getting started](./getting-started).
+
+## How it works
+
+Each event on the timeline is saved with its position in the track, in milliseconds from the beginning. When you click **Send Timeline**, the patch sends every event in one list, led by a [`start`](../../dev-docs/events/start) event. The `start` marks the moment the track begins, and every phone counts each event's position from it.
+
+The connection patch sets the `start` to the current time plus its [universal delay](./getting-started#universal-delay), so the list has time to reach every phone before the track begins.
+
+## Set up
+
+Add `timeline.maxpat` as a bpatcher and wire it between your event patches and the connection patch:
+
+```text
+[event patch] ──> [timeline] ──> [connection]
+```
+
+Any number of event patches can connect to the timeline's inlet. For a working example, Alt-click (Option-click on macOS) the timeline and open its help file.
+
+## Build a timeline
+
+1. **Load the audio.** Click **Load Audio** and choose the track, or drag the file onto the waveform. WAV and AIFF files work most reliably.
+2. **Listen.** Turn on audio with the speaker button, then use **Play** and **Stop**.
+3. **Choose a position.** Click an empty spot in the event lanes, click on the waveform, or type the time in **Position (ms)**.
+4. **Add an event.** Set the event patch's controls and click its **Send**. The event appears in the lanes at the chosen position. Any timestamp set on the event patch is ignored; the timeline sets the time.
+5. **Repeat** for each event.
+
+To see more detail, switch the menu next to **Load Audio** from **Select** to **Zoom / scroll**. Then drag up and down on the waveform to zoom and left and right to scroll. The event lanes follow the waveform.
+
+## Edit events
+
+- **Select:** click an event. Shift-click to select more than one.
+- **Move:** drag the selected events.
+- **Remove:** click **Remove Selected**.
+- **Change an event's settings:** select it, turn on **Toggle on to replace the selected event instead of adding one**, then click **Send** on an event patch. The event keeps its position and takes the new settings. Turn the toggle off again to go back to adding events.
+
+When two events share a position and control the same output, such as two colors at the same moment, the one added later wins.
+
+## Save and load
+
+- **Save Timeline** writes the timeline to a `.json` file.
+- **Load Timeline** replaces the current timeline with one from a file.
+
+The audio file isn't saved in the timeline file. After loading a timeline, load its audio again.
+
+## Send a timeline
+
+Click **Send Timeline**. The events play on the phones starting one universal delay later.
+
+Clicking it again sends a new `start` and restarts the sequence. Each phone cancels the events from the previous send that haven't played yet and counts the new list from the new `start`. Events that are already playing finish.
+
+The server checks every event as it arrives. It sends on the valid ones and reports any it rejected in its reply, which appears at the connection patch's left outlet.
+
+## Play the audio in time
+
+The audio that the phones' events are timed against needs to start at the same moment as the `start`.
+
+- **From the timeline patch:** turn on **Play the audio when a start event is sent (cued by the connection patch)**. The patch plays its audio from the beginning when the `start` happens. To have it on when your patch opens, give the bpatcher the argument `@playonstart 1`.
+- **From your own patch:** leave that toggle off. Each time a `start` is sent, `[receive davhi_start]` outputs two numbers: `msUntilStart`, how many milliseconds from now the `start` happens, and the `start`'s `epochTimestamp`. Wait `msUntilStart` with a `[delay]`, then start playback:
+
+  ```text
+  [receive davhi_start]    outputs e.g. 1500 1790000000000
+  |
+  [t b f]                  right outlet: 1500 sets the delay time
+  |     \                  left outlet: bang starts the delay
+  [delay]                  bangs 1500 ms later, when the start happens
+  |
+  [1(                      play from the beginning
+  |
+  [sfplay~ 2]              or whatever plays your audio
+  ```
+
+  Sending the timeline again restarts the `[delay]` with the new wait, so playback follows the latest `start`.
+
+Audio output latency in Max can make playback start slightly late. If the universal delay is too short for the list to be sent before the `start` time, the console warns you to make it longer.
+
+## Timeline files
+
+A timeline file is a JSON list of DAHVI events, each with a `relativeTimestamp`: its position in the track, in milliseconds. It's the same list that **Send Timeline** sends, without the `start`.
+
+```json
+[
+  {
+    "schemaVersion": "1.0",
+    "type": "haptic",
+    "relativeTimestamp": 12500,
+    "payload": { "intensity": 0.8, "durationMs": 400, "transitionMs": 0 }
+  },
+  {
+    "schemaVersion": "1.0",
+    "type": "caption",
+    "relativeTimestamp": 12500,
+    "payload": { "text": "Follow the lights", "durationMs": 3000 }
+  }
+]
+```
+
+The file can be edited by hand or produced by another tool, as long as each event follows the [event reference](../../dev-docs/events/event-types). Events aren't checked when saved or loaded, only by the server when sent.

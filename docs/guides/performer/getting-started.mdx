@@ -1,0 +1,93 @@
+---
+sidebar_position: 1
+---
+
+# Getting started
+
+This guide sets up the DAHVI Max patches, connects Max to a performance, and sends a first event to a phone.
+
+## What you need
+
+- **Max 9 or later.**
+- **The performance's server address and performer token.** Ask the DAHVI team for these.
+- **A phone with the DAHVI app** that has joined the performance, to check that events arrive.
+
+## 1. Get the patches
+
+Download or clone the [audiaptic-max](https://github.com/TeamAudiaptic/audiaptic-max) repository. The patches are in its `src` folder, one folder per patch:
+
+| Folder | Patch |
+| --- | --- |
+| `connection` | Connects Max to the performance and sends events. Every setup needs one. |
+| `haptic`, `torch`, `color`, `caption`, `image`, `audio`, `video` | Event patches. Each one builds one kind of event. |
+| `timeline` | Places events against an audio file. See [Timeline](./timeline). |
+
+## 2. Add the patches to Max's search path
+
+1. In Max, open **Options → File Preferences**.
+2. Add the `src` folder and turn on **Subfolders** for it.
+
+Max can now find the patches by name from any patch, and Alt-click (Option-click on macOS) on a DAHVI patch opens its help file. If a DAHVI object appears with a dashed outline, Max can't find it: check this step.
+
+## 3. Add the connection patch
+
+Add `connection.maxpat` to your patch as a **bpatcher** so its controls are visible: create a `bpatcher` object and set its **Patcher File** to `connection.maxpat` in the Inspector, or just directly type `bpatcher connection`. The quickest way to get one is to copy it from a help file.
+
+Use only one connection patch per performance. Every event patch sends to it.
+
+## 4. Install dependencies
+
+Click **Install Dependencies** on the connection patch. This only needs doing once. It installs the connection patch's Node packages using the Node that comes with Max, and the Max console shows when it finishes.
+
+## 5. Configure the connection
+
+1. In `src/connection`, copy `.env.example` to a new file named `.env`.
+2. Set the two values to the ones the DAHVI team gave you:
+
+   ```bash
+   DAVHI_WEBSOCKET_URL="wss://davhi.se.rit.edu/api/performer"
+   DAVHI_PERFORMANCE_TOKEN="<your performer token>"
+   ```
+
+The token gives control of the performance's audience devices, so don't share `.env` or commit it to a repository.
+
+The connection patch reads `.env` once, the first time it connects. If you change it afterwards, close and reopen your patch.
+
+## 6. Connect
+
+Click **Start Connection**. When it succeeds:
+
+- **Status** shows `connected`.
+- **Sync** shows `synced` with the clock offset. The patch keeps Max's clock in step with the server's so that events happen at the same moment on every phone. It re-syncs on its own while connected; click **Sync** to do it now.
+
+Click **Ping** to send a test message. The server's reply appears at the connection patch's left outlet; connect it to a `print` object to read replies, including any errors about events, in the Max console.
+
+## 7. Send your first event
+
+1. Add the haptic patch, `haptic.maxpat`, as a bpatcher.
+2. Connect its outlet to the connection patch's **left inlet**.
+3. Leave **Timestamp** at 0, set an intensity and a duration, and click **Send**.
+
+The phone might vibrate shortly after you click, but if not, see the section on the universal delay below. The other event patches connect the same way.
+
+## Universal delay
+
+An event with no time of its own, such as the haptic event above, is scheduled to play at the current time plus the connection patch's **universal delay**. The delay gives the event time to reach every phone before it plays: if it is too short, phones that receive the event late skip the event.
+
+Set the delay in the connection patch's **Universal delay (ms)** box. Choose it by testing on the venue's network with the devices you expect; a longer delay is more reliable but makes every event play later after you send it.
+
+## If something goes wrong
+
+| Problem | Check |
+| --- | --- |
+| A DAHVI object has a dashed outline | Max can't find the patch. Add `src` to the search path with **Subfolders** on ([step 2](#2-add-the-patches-to-maxs-search-path)). |
+| The console says `Cannot find module` | Click **Install Dependencies** ([step 4](#4-install-dependencies)). |
+| The console says `DAVHI_WEBSOCKET_URL is required` or `DAVHI_PERFORMANCE_TOKEN is required` | `.env` is missing or misnamed. It must be in `src/connection` and named exactly `.env` ([step 5](#5-configure-the-connection)). |
+| Status shows `disconnected` right after Start Connection | Check the address and token in `.env`, then close and reopen your patch. |
+| The console warns that the clock hasn't synced | Events still send, but phones may play them at slightly different times. Click **Sync**, and check the connection. |
+| The phone doesn't respond | Check that the phone has joined the performance and supports the effect. Not every phone has a flashlight or detailed haptics. |
+
+## Next steps
+
+- [Timeline](./timeline): place events against an audio track and send them as one sequence.
+- [Events](../../dev-docs/events/event-types): the exact fields every event type accepts.
