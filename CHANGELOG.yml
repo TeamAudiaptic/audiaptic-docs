@@ -173,3 +173,21 @@ entries:
     emoji: 📝
     label: Documentation
     message: Update sync plan to use monotonic clock
+- id: 16
+  pr: 67
+  author: Josh-mitch
+  time: '2026-11-29T23:16:08+00:00'
+  url: https://github.com/TeamAudiaptic/audiaptic-docs/pull/67
+  changes:
+  - type: docs
+    emoji: 📝
+    label: Documentation
+    message: '`start` events now require an `epochTimestamp`, and relative events count from it'
+  - type: docs
+    emoji: 📝
+    label: Documentation
+    message: Documented sending more than one `start` to restart a performance's timeline, and the ordering rules devices apply
+  - type: docs
+    emoji: 📝
+    label: Documentation
+    message: 'Documented the client time sync implementation: bursts that stop early, forced re-syncs, and pausing timed effects when the server clock can''t be trusted'
