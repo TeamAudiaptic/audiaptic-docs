@@ -1,0 +1,21 @@
+---
+sidebar_position: 1
+sidebar_label: Overview
+---
+
+# Guides
+
+These guides explain how to use DAHVI in a performance. For how the system is built, or to contribute to it, see the [Dev Docs](../dev-docs/project/overview).
+
+## Which guide do I need?
+
+| You are... | Start with |
+| --- | --- |
+| A composer or performer sending effects from Max | [Performer: Getting started](./performer/getting-started) |
+
+## How a performance works
+
+1. The performance's media, such as images, audio, and video, is uploaded before the show.
+2. Audience members scan the performance's QR code and join with the DAHVI mobile app.
+3. The performer sends events from Max: a vibration, a flashlight flash, a color, a caption, or a piece of media.
+4. Each event carries the time it should happen. Every phone waits until that time and then plays it, so the audience experiences it together even if the network delivers it to some phones sooner than others.
