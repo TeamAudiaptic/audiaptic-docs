@@ -191,3 +191,13 @@ entries:
     emoji: 📝
     label: Documentation
     message: 'Documented the client time sync implementation: bursts that stop early, forced re-syncs, and pausing timed effects when the server clock can''t be trusted'
+- id: 17
+  pr: 66
+  author: Josh-mitch
+  time: '2026-11-29T23:18:54+00:00'
+  url: https://github.com/TeamAudiaptic/audiaptic-docs/pull/66
+  changes:
+  - type: docs
+    emoji: 📝
+    label: Documentation
+    message: Guides section created with Max setup and timeline patch instructions.
